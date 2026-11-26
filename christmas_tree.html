@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>🎄 粒子圣诞树 · Merry Christmas</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+/* ================= 粒子圣诞树（进场动画版）=================
+   开场：黑屏 → 全屏光点浮现 → 旋转聚成圣诞树
+   树顶金星：两个垂直平面拼成的立体 3D 星，随树一起旋转     */
+
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+
+// 低分辨率离屏画布：放大后自动产生柔光
+const off = document.createElement("canvas");
+const octx = off.getContext("2d");
+const RENDER = 0.5;
+
+let W = 0, H = 0, offW = 0, offH = 0;
+
+// 树的 3D 参数
+const TREE_H = 3.4, MAX_R = 1.6, FOCAL = 5;
+let PIX = 0, cx = 0, cy = 0;
+
+// 进场动画参数
+const BLACK_HOLD = 1.0;                 // 开场纯黑时长（秒）
+const FADE_DUR = 0.8;                   // 光点淡入时长（秒）
+const FORM_START = BLACK_HOLD + FADE_DUR; // 聚拢开始时间
+const FORM_DUR = 3.2;                   // 聚拢耗时（秒）
+
+let tree = [];    // 树体 + 彩灯 + 立体金星
+let snow = [];
+let rot = 0;
+let fade = 0;                       // 全局淡入（0→1）
+const t0 = performance.now();       // 开场计时起点
+
+const ORNAMENT_COLORS = ["#ff3b30", "#ffd60a", "#ff2d95", "#00c7ff", "#5b7cff", "#ffffff"];
+
+function rand(a, b) { return a + Math.random() * (b - a); }
+function easeInOutCubic(x) { return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; }
+
+/* ---------- 生成粒子（含散布起点，用于进场聚拢动画） ---------- */
+function buildParticles() {
+  tree = [];
+  const sx0 = () => Math.random() * offW;   // 散布起点：覆盖全屏
+  const sy0 = () => Math.random() * offH;
+  const delay = () => Math.random() * 1.0;  // 每个粒子错开聚拢时间
+
+  // 树体：螺旋分布在圆锥上（黄金角均匀分布 + 抖动）
+  const N = 2200;
+  for (let i = 0; i < N; i++) {
+    const t = i / N;
+    const y = TREE_H * (1 - t);
+    const r = MAX_R * t;
+    const ang = i * 2.39996 + rand(-0.05, 0.05);
+    const rr = r * rand(0.8, 1.0);
+    const hue = 125 + Math.random() * 30;
+    tree.push({
+      x: Math.cos(ang) * rr, y, z: Math.sin(ang) * rr,
+      c: `hsl(${hue},85%,${rand(42, 60)}%)`,
+      s: rand(1.0, 1.8), ph: rand(0, Math.PI * 2), glow: false,
+      sx0: sx0(), sy0: sy0(), delay: delay(),
+    });
+  }
+
+  // 彩灯装饰：随机彩色，更亮更大
+  for (let i = 0; i < 260; i++) {
+    const t = Math.random();
+    const y = TREE_H * (1 - t);
+    const r = MAX_R * t;
+    const ang = Math.random() * Math.PI * 2;
+    tree.push({
+      x: Math.cos(ang) * r, y, z: Math.sin(ang) * r,
+      c: ORNAMENT_COLORS[(Math.random() * ORNAMENT_COLORS.length) | 0],
+      s: rand(1.4, 2.2), ph: rand(0, Math.PI * 2), glow: true,
+      sx0: sx0(), sy0: sy0(), delay: delay(),
+    });
+  }
+
+  // 立体金星：两个互相垂直的实心五角星（X-Y 平面 + Z-Y 平面）
+  const SR = 0.26, SR_IN = SR * 0.42;
+  for (let k = 0; k < 2; k++) {
+    for (let i = 0; i < 200; i++) {
+      const vi = (Math.random() * 10) | 0;
+      const tt = Math.random();
+      const a = (vi * Math.PI) / 5 - Math.PI / 2;
+      const rad = vi % 2 === 0 ? SR : SR_IN;
+      const u = Math.cos(a) * rad * tt;
+      const v = Math.sin(a) * rad * tt;
+      const d = Math.min(1, Math.hypot(u, v) / SR); // 0中心→1边缘
+      const x = k === 0 ? u : 0;
+      const z = k === 0 ? 0 : u;
+      const y = TREE_H + 0.25 + v;
+      tree.push({
+        x, y, z,
+        c: `hsl(45,100%,${Math.round(88 - d * 30)}%)`,
+        s: rand(1.4, 2.6), ph: rand(0, Math.PI * 2), glow: true,
+        sx0: sx0(), sy0: sy0(), delay: delay(),
+      });
+    }
+  }
+
+  // 金星中心亮核
+  for (let i = 0; i < 40; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const rr = Math.random() * 0.08;
+    tree.push({
+      x: Math.cos(ang) * rr, y: TREE_H + 0.25 + rand(-0.05, 0.05), z: Math.sin(ang) * rr,
+      c: "#fffbe0", s: rand(1.2, 2.0), ph: rand(0, Math.PI * 2), glow: true,
+      sx0: sx0(), sy0: sy0(), delay: delay(),
+    });
+  }
+}
+
+/* ---------- 生成雪花 ---------- */
+function buildSnow() {
+  snow = [];
+  for (let i = 0; i < 200; i++) {
+    snow.push({
+      x: Math.random() * offW,
+      y: Math.random() * offH,
+      r: rand(0.6, 1.8),
+      sp: rand(0.4, 1.4),
+      sw: rand(0.2, 0.8),
+      ph: rand(0, Math.PI * 2),
+    });
+  }
+}
+
+/* ---------- 尺寸调整 ---------- */
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  offW = off.width = Math.round(W * RENDER);
+  offH = off.height = Math.round(H * RENDER);
+  PIX = Math.min(offW, offH) * 0.2;
+  cx = offW / 2;
+  cy = offH * 0.75;
+  buildParticles();
+  buildSnow();
+}
+
+/* ---------- 画祝福文字 ---------- */
+function drawText(time) {
+  const fs = Math.max(0.6, Math.min(1.5, Math.min(W, H) / 700));
+  ctx.save();
+  ctx.globalAlpha = fade;
+  ctx.textAlign = "center";
+
+  const pulse = 0.85 + 0.15 * Math.sin(time * 2);
+  ctx.shadowColor = "#ff5f8f";
+  ctx.shadowBlur = 30 * pulse;
+  ctx.fillStyle = "#ffffff";
+  ctx.font = `bold ${Math.round(46 * fs)}px 'Segoe Script','Brush Script MT',cursive`;
+  ctx.fillText("Merry Christmas", W / 2, H * 0.9);
+
+  ctx.shadowColor = "#5bc8ff";
+  ctx.shadowBlur = 18;
+  ctx.fillStyle = "#ffe680";
+  ctx.font = `${Math.round(18 * fs)}px 'Microsoft YaHei','PingFang SC',sans-serif`;
+  ctx.fillText("🎄 圣诞快乐 🎄", W / 2, H * 0.9 + 36 * fs);
+
+  ctx.restore();
+}
+
+/* ---------- 主循环 ---------- */
+function frame() {
+  const now = performance.now();
+  const time = now / 1000;
+  const tIntro = (now - t0) / 1000;              // 开场以来经过的秒数
+
+  // 开场先纯黑，再淡入光点（全局，用于转速）
+  fade = Math.min(1, Math.max(0, (tIntro - BLACK_HOLD) / FADE_DUR));
+  const gP = Math.min(1, Math.max(0, (tIntro - FORM_START) / FORM_DUR));
+  const gEase = easeInOutCubic(gP);
+  rot += 0.006 * (1 + 4 * (1 - gEase));          // 聚拢时转快，成形后匀速
+
+  // 背景
+  octx.globalCompositeOperation = "source-over";
+  octx.fillStyle = "#000";
+  octx.fillRect(0, 0, offW, offH);
+
+  // 底部地面柔光（随淡入出现）
+  const gg = octx.createRadialGradient(cx, cy, 0, cx, cy, MAX_R * PIX * 1.2);
+  gg.addColorStop(0, "rgba(70,120,200,0.25)");
+  gg.addColorStop(1, "rgba(0,0,0,0)");
+  octx.fillStyle = gg;
+  octx.globalAlpha = fade;
+  octx.fillRect(0, 0, offW, offH);
+  octx.globalAlpha = 1;
+
+  // 粒子（叠加发光）
+  octx.globalCompositeOperation = "lighter";
+  const cos = Math.cos(rot), sin = Math.sin(rot);
+  for (let i = 0; i < tree.length; i++) {
+    const p = tree[i];
+
+    // 3D 旋转 + 透视投影 → 最终位置
+    const rx = p.x * cos - p.z * sin;
+    const rz = p.x * sin + p.z * cos;
+    const per = FOCAL / (FOCAL + rz);
+    const sx = cx + rx * per * PIX;
+    const sy = cy - p.y * per * PIX;
+
+    // 进场动画：从全屏散布点飞到最终位置（每个粒子错开时间）
+    const pp = Math.min(1, Math.max(0, (tIntro - FORM_START - p.delay) / FORM_DUR));
+    const e = easeInOutCubic(pp);
+    const dx = p.sx0 + (sx - p.sx0) * e;
+    const dy = p.sy0 + (sy - p.sy0) * e;
+
+    const tw = 0.6 + 0.4 * Math.sin(time * 3 + p.ph);
+    const a = fade * tw;
+    const size = p.s * per * (0.7 + tw * 0.6);
+
+    octx.fillStyle = p.c;
+    if (p.glow) {
+      octx.globalAlpha = 0.32 * a;
+      octx.beginPath(); octx.arc(dx, dy, size * 2.6, 0, Math.PI * 2); octx.fill();
+      octx.globalAlpha = 0.95 * a;
+      octx.beginPath(); octx.arc(dx, dy, size, 0, Math.PI * 2); octx.fill();
+    } else {
+      octx.globalAlpha = 0.85 * a;
+      octx.beginPath(); octx.arc(dx, dy, size, 0, Math.PI * 2); octx.fill();
+    }
+  }
+
+  // 雪花
+  octx.fillStyle = "rgba(255,255,255,0.85)";
+  for (let i = 0; i < snow.length; i++) {
+    const s = snow[i];
+    s.y += s.sp;
+    s.x += Math.sin(time * 0.7 + s.ph) * s.sw;
+    if (s.y > offH + 4) { s.y = -4; s.x = Math.random() * offW; }
+    octx.globalAlpha = 0.85 * fade;
+    octx.beginPath();
+    octx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    octx.fill();
+  }
+  octx.globalAlpha = 1;
+
+  // 放大到主画布（柔光）
+  ctx.globalCompositeOperation = "source-over";
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(off, 0, 0, offW, offH, 0, 0, W, H);
+
+  // 祝福文字（清晰层）
+  drawText(time);
+
+  requestAnimationFrame(frame);
+}
+
+/* ---------- 启动 ---------- */
+window.addEventListener("resize", resize);
+resize();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
