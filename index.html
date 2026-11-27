@@ -61,7 +61,7 @@ function buildParticles() {
     { topY: TREE_H * 0.60, bottomY: TREE_H * 0.32, topR: 0.30 * MAX_R, bottomR: 0.90 * MAX_R },
     { topY: TREE_H * 0.36, bottomY: TREE_H * 0.02, topR: 0.46 * MAX_R, bottomR: 1.00 * MAX_R },
   ];
-  const PER_TIER = [420, 560, 640, 780];
+  const PER_TIER = [588, 784, 896, 1092];
 
   for (let ti = 0; ti < TIERS.length; ti++) {
     const tier = TIERS[ti];
@@ -85,7 +85,7 @@ function buildParticles() {
   // 每层底边的“霜雪高光”粒子：强化层次边界
   for (let ti = 0; ti < TIERS.length; ti++) {
     const tier = TIERS[ti];
-    const n = Math.round((tier.bottomR / MAX_R) * 90);
+    const n = Math.round((tier.bottomR / MAX_R) * 126);
     for (let i = 0; i < n; i++) {
       const ang = Math.random() * Math.PI * 2;
       const y = tier.bottomY + rand(-0.01, 0.02) * TREE_H;
@@ -100,7 +100,7 @@ function buildParticles() {
   }
 
   // 彩灯装饰：随机彩色，更亮更大
-  for (let i = 0; i < 260; i++) {
+  for (let i = 0; i < 364; i++) {
     const t = Math.random();
     const y = TREE_H * (1 - t);
     const r = MAX_R * t;
@@ -116,7 +116,7 @@ function buildParticles() {
   // 立体金星：两个互相垂直的实心五角星（X-Y 平面 + Z-Y 平面）
   const SR = 0.26, SR_IN = SR * 0.42;
   for (let k = 0; k < 2; k++) {
-    for (let i = 0; i < 200; i++) {
+    for (let i = 0; i < 280; i++) {
       const vi = (Math.random() * 10) | 0;
       const tt = Math.random();
       const a = (vi * Math.PI) / 5 - Math.PI / 2;
@@ -137,7 +137,7 @@ function buildParticles() {
   }
 
   // 金星中心亮核
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 56; i++) {
     const ang = Math.random() * Math.PI * 2;
     const rr = Math.random() * 0.08;
     tree.push({
@@ -151,7 +151,7 @@ function buildParticles() {
 /* ---------- 生成雪花 ---------- */
 function buildSnow() {
   snow = [];
-  for (let i = 0; i < 200; i++) {
+  for (let i = 0; i < 280; i++) {
     snow.push({
       x: Math.random() * offW,
       y: Math.random() * offH,
