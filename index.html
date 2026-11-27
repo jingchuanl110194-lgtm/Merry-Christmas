@@ -22,7 +22,7 @@ const ctx = canvas.getContext("2d");
 // 低分辨率离屏画布：放大后自动产生柔光
 const off = document.createElement("canvas");
 const octx = off.getContext("2d");
-const RENDER = 0.5;
+const RENDER = 0.7;
 
 let W = 0, H = 0, offW = 0, offH = 0;
 
@@ -54,21 +54,49 @@ function buildParticles() {
   const sy0 = () => Math.random() * offH;
   const delay = () => Math.random() * 1.0;  // 每个粒子错开聚拢时间
 
-  // 树体：螺旋分布在圆锥上（黄金角均匀分布 + 抖动）
-  const N = 2200;
-  for (let i = 0; i < N; i++) {
-    const t = i / N;
-    const y = TREE_H * (1 - t);
-    const r = MAX_R * t;
-    const ang = i * 2.39996 + rand(-0.05, 0.05);
-    const rr = r * rand(0.8, 1.0);
-    const hue = 125 + Math.random() * 30;
-    tree.push({
-      x: Math.cos(ang) * rr, y, z: Math.sin(ang) * rr,
-      c: `hsl(${hue},85%,${rand(42, 60)}%)`,
-      s: rand(1.0, 1.8), ph: rand(0, Math.PI * 2), glow: false,
-      sx0: sx0(), sy0: sy0(), delay: delay(),
-    });
+  // 树体：分 4 层截头圆锥叠成，制造层次感（下层更宽、上窄下宽）
+  const TIERS = [
+    { topY: TREE_H,        bottomY: TREE_H * 0.78, topR: 0.05 * MAX_R, bottomR: 0.45 * MAX_R },
+    { topY: TREE_H * 0.82, bottomY: TREE_H * 0.56, topR: 0.16 * MAX_R, bottomR: 0.70 * MAX_R },
+    { topY: TREE_H * 0.60, bottomY: TREE_H * 0.32, topR: 0.30 * MAX_R, bottomR: 0.90 * MAX_R },
+    { topY: TREE_H * 0.36, bottomY: TREE_H * 0.02, topR: 0.46 * MAX_R, bottomR: 1.00 * MAX_R },
+  ];
+  const PER_TIER = [420, 560, 640, 780];
+
+  for (let ti = 0; ti < TIERS.length; ti++) {
+    const tier = TIERS[ti];
+    for (let i = 0; i < PER_TIER[ti]; i++) {
+      // t 偏向层底：让每层下缘更密，层次边界更清晰
+      const t = Math.pow(Math.random(), 0.8);
+      const y = tier.topY + (tier.bottomY - tier.topY) * t;
+      const r = (tier.topR + (tier.bottomR - tier.topR) * t) * rand(0.85, 1.0);
+      const ang = Math.random() * Math.PI * 2;
+      const hue = 125 + Math.random() * 30;
+      const light = 40 + t * 16 + Math.random() * 8;   // 层内上暗下亮
+      tree.push({
+        x: Math.cos(ang) * r, y, z: Math.sin(ang) * r,
+        c: `hsl(${hue},85%,${light}%)`,
+        s: rand(1.0, 1.8), ph: rand(0, Math.PI * 2), glow: false,
+        sx0: sx0(), sy0: sy0(), delay: delay(),
+      });
+    }
+  }
+
+  // 每层底边的“霜雪高光”粒子：强化层次边界
+  for (let ti = 0; ti < TIERS.length; ti++) {
+    const tier = TIERS[ti];
+    const n = Math.round((tier.bottomR / MAX_R) * 90);
+    for (let i = 0; i < n; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const y = tier.bottomY + rand(-0.01, 0.02) * TREE_H;
+      const r = tier.bottomR * rand(0.90, 1.0);
+      tree.push({
+        x: Math.cos(ang) * r, y, z: Math.sin(ang) * r,
+        c: `hsl(${130 + Math.random() * 20},55%,${rand(68, 78)}%)`,
+        s: rand(0.9, 1.5), ph: rand(0, Math.PI * 2), glow: false,
+        sx0: sx0(), sy0: sy0(), delay: delay(),
+      });
+    }
   }
 
   // 彩灯装饰：随机彩色，更亮更大
@@ -217,13 +245,14 @@ function frame() {
     const dy = p.sy0 + (sy - p.sy0) * e;
 
     const tw = 0.6 + 0.4 * Math.sin(time * 3 + p.ph);
-    const a = fade * tw;
+    const depth = 0.7 + 0.3 * ((rz / MAX_R) + 1) / 2;   // 后面暗、前面亮，增强立体
+    const a = fade * tw * depth;
     const size = p.s * per * (0.7 + tw * 0.6);
 
     octx.fillStyle = p.c;
     if (p.glow) {
-      octx.globalAlpha = 0.32 * a;
-      octx.beginPath(); octx.arc(dx, dy, size * 2.6, 0, Math.PI * 2); octx.fill();
+      octx.globalAlpha = 0.20 * a;
+      octx.beginPath(); octx.arc(dx, dy, size * 1.7, 0, Math.PI * 2); octx.fill();
       octx.globalAlpha = 0.95 * a;
       octx.beginPath(); octx.arc(dx, dy, size, 0, Math.PI * 2); octx.fill();
     } else {
